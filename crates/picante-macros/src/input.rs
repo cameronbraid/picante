@@ -204,7 +204,25 @@ fn expand_keyed(
                 };
                 Ok(data)
             }
-
+              
+            /// Remove the stored data
+            ///
+            /// Returns Some if the key was removed, None if it was not found.
+            #vis fn remove<DB: #has_trait>(db: &DB, key: &#key_field_ty) -> picante::PicanteResult<Option<Self>> {
+              if let Some(id) = db.#keys_accessor().is_interned(key)? {
+                db.#data_accessor().remove(db, &id);
+                db.#keys_accessor().remove(db, &key)?;
+                return Ok(Some(Self(id)));
+              }
+              Ok(None)
+            }
+            
+            /// Get the stored data
+            #vis fn get<DB: #has_trait>(db: &DB, key: &#key_field_ty) -> picante::PicanteResult<Option<Self>> {
+                Ok(db.#keys_accessor().is_interned(key)?.map(|id| Self(id)))
+              }
+                  
+                  
             #(#getters)*
         }
     };

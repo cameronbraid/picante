@@ -59,6 +59,73 @@ async fn macros_basic_flow() -> PicanteResult<()> {
 }
 
 #[tokio_test_lite::test]
+async fn macros_input_remove() -> PicanteResult<()> {
+    LEN_CALLS.store(0, Ordering::Relaxed);
+    let db = Db::new(0, false);
+    
+    // Create an input
+    let text = Text::new(&db, "a".into(), "hello".into())?;
+    assert_eq!(text.value(&db)?, "hello");
+    
+    // Call a tracked query that depends on it (establishes dependency and cache)
+    assert_eq!(len(&db, text).await?, 5);
+    assert_eq!(len(&db, text).await?, 5);
+    assert_eq!(LEN_CALLS.load(Ordering::Relaxed), 1);
+    
+    // Remove the input
+    assert!(Text::remove(&db, &"a".into())?.is_some());
+    
+    // Verify accessing the removed input fails
+    assert!(text.value(&db).is_err());
+    
+    // Verify the tracked query cache is invalidated and fails when accessing removed input
+    // The query will re-execute (cache invalidated) but fail when trying to access the removed input
+    assert!(len(&db, text).await.is_err());
+    // The function was called again due to cache invalidation, so call count is now 2
+    assert_eq!(LEN_CALLS.load(Ordering::Relaxed), 2);
+    
+    // Verify we can create a new input with the same key after removal
+    let text2 = Text::new(&db, "a".into(), "world".into())?;
+    assert_eq!(text2.value(&db)?, "world");
+    assert_eq!(len(&db, text2).await?, 5);
+    // New query execution for the new input
+    assert_eq!(LEN_CALLS.load(Ordering::Relaxed), 3);
+    
+    Ok(())
+}
+
+#[tokio_test_lite::test]
+async fn macros_input_get() -> PicanteResult<()> {
+    let db = Db::new(0, false);
+    
+    // Verify get returns None for non-existent key
+    assert!(Text::get(&db, &"nonexistent".into())?.is_none());
+    
+    // Create an input
+    let text = Text::new(&db, "a".into(), "hello".into())?;
+    assert_eq!(text.value(&db)?, "hello");
+    
+    // Verify get returns Some with the correct input
+    let retrieved = Text::get(&db, &"a".into())?;
+    assert!(retrieved.is_some());
+    let retrieved_text = retrieved.unwrap();
+    
+    // Verify the retrieved input can access the value
+    assert_eq!(retrieved_text.value(&db)?, "hello");
+    
+    // Verify both inputs are equal (same key)
+    assert_eq!(text.key(&db)?, retrieved_text.key(&db)?);
+    
+    // Remove the input
+    Text::remove(&db, &"a".into())?;
+    
+    // Verify get returns None after removal
+    assert!(Text::get(&db, &"a".into())?.is_none());
+    
+    Ok(())
+}
+
+#[tokio_test_lite::test]
 async fn macros_tuple_keys_and_unit_key() -> PicanteResult<()> {
     SUM_CALLS.store(0, Ordering::Relaxed);
     UNIT_CALLS.store(0, Ordering::Relaxed);
@@ -309,4 +376,23 @@ mod singleton {
 
         Ok(())
     }
+
+
+    // #[tokio_test_lite::test]
+    // async fn singleton_with_tracked() -> PicanteResult<()> {
+    //     let db = Database::new();
+
+    //     // Query returns None when not set
+    //     assert_eq!(get_timeout(&db).await?, None);
+
+    //     // Set and query
+    //     let config = Config::set(&db, true, 42)?;
+    //     assert_eq!(get_timeout(&db).await?, Some(42));
+
+    //     // Remove 
+    //     Config::remove(&db, &config)?;
+    //     assert_eq!(get_timeout(&db).await?, None);
+
+    //     Ok(())
+    // }
 }

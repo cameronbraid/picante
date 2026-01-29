@@ -76,6 +76,31 @@ where
         }
     }
 
+
+    /// Check if `value` is already interned
+    /// 
+    /// return Some(id) if it is, None otherwise
+    pub fn is_interned(&self, value: &K) -> PicanteResult<Option<InternId>> {
+      let _span = tracing::debug_span!("lookup_id", kind = self.kind.0).entered();
+      let key = Key::encode_facet(value)?;
+
+      match self.by_value.entry(key) {
+          dashmap::mapref::entry::Entry::Occupied(e) => Ok(Some(*e.get())),
+          dashmap::mapref::entry::Entry::Vacant(_) => Ok(None),
+      }
+    }
+
+    /// Remove `value` from the interned ingredient
+    /// 
+    pub fn remove<DB: HasRuntime>(&self, _db: &DB ,value: &K) -> PicanteResult<()> {
+      let _span = tracing::debug_span!("remove", kind = self.kind.0).entered();
+      let key = Key::encode_facet(value)?;
+      if let Some(id) = self.by_value.remove(&key) {
+        self.by_id.remove(&id.1);
+      }
+      Ok(())
+    }
+
     /// Look up an interned value by id.
     ///
     /// If there's an active query frame, records a dependency edge.
