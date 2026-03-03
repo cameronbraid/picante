@@ -11,10 +11,10 @@ license = "Apache-2.0 OR MIT"
 dashmap = "5.5.3"
 im = "15.1.0"
 divan = "0.1"
-facet = { git = "https://github.com/facet-rs/facet", branch = "main" }
-facet-core = { git = "https://github.com/facet-rs/facet", branch = "main" }
-facet-postcard = { git = "https://github.com/facet-rs/facet", branch = "main", features = ["jit"] }
-facet-reflect = { git = "https://github.com/facet-rs/facet", branch = "main" }
+facet = { git = "https://github.com/facet-rs/facet", rev = "910995c970b160809f678f87c5608082ec61a84d" }
+facet-core = { git = "https://github.com/facet-rs/facet", rev = "910995c970b160809f678f87c5608082ec61a84d" }
+facet-postcard = { git = "https://github.com/facet-rs/facet", rev = "910995c970b160809f678f87c5608082ec61a84d", features = ["jit"] }
+facet-reflect = { git = "https://github.com/facet-rs/facet", rev = "910995c970b160809f678f87c5608082ec61a84d" }
 heck = "0.5.0"
 parking_lot = "0.12.4"
 proc-macro2 = "1.0.101"
