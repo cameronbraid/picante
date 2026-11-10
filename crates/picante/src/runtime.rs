@@ -2,7 +2,7 @@
 
 use crate::key::{Dep, DynKey, Key, QueryKindId};
 use crate::revision::Revision;
-use dashmap::{DashMap, DashSet};
+use dashmap::DashMap;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,7 +36,10 @@ pub struct Runtime {
     revision_tx: watch::Sender<Revision>,
     events_tx: broadcast::Sender<RuntimeEvent>,
     deps_by_query: DashMap<DynKey, Arc<[Dep]>>,
-    reverse_deps: DashMap<DynKey, DashSet<DynKey>>,
+    /// Dependents of each key. The per-key sets are plain `HashSet`s guarded by
+    /// the outer map's shard lock: a nested `DashSet` allocates one shard per
+    /// CPU-scaled shard count (kilobytes) even when it holds a single entry.
+    reverse_deps: DashMap<DynKey, HashSet<DynKey>>,
 }
 
 impl Runtime {
@@ -151,13 +154,12 @@ impl Runtime {
                 key: dep.key.clone(),
             };
 
-            if let Some(set) = self.reverse_deps.get(&dep_key) {
+            // Removing under the entry's shard lock keeps a concurrent insert for
+            // the same key from being dropped along with the emptied set.
+            self.reverse_deps.remove_if_mut(&dep_key, |_, set| {
                 set.remove(&query);
-                if set.is_empty() {
-                    drop(set);
-                    self.reverse_deps.remove(&dep_key);
-                }
-            }
+                set.is_empty()
+            });
         }
 
         for dep in new_set {
@@ -166,8 +168,10 @@ impl Runtime {
                 key: dep.key.clone(),
             };
 
-            let set = self.reverse_deps.entry(dep_key).or_default();
-            set.insert(query.clone());
+            self.reverse_deps
+                .entry(dep_key)
+                .or_default()
+                .insert(query.clone());
         }
     }
 
@@ -206,7 +210,7 @@ impl Runtime {
         self.reverse_deps
             .iter()
             .map(|entry| {
-                let dependents: Vec<DynKey> = entry.value().iter().map(|k| k.clone()).collect();
+                let dependents: Vec<DynKey> = entry.value().iter().cloned().collect();
                 (entry.key().clone(), dependents)
             })
             .collect()
